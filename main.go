@@ -17,6 +17,13 @@ type Item struct {
 	Type string `json:"type"`
 }
 
+type BossRelation struct {
+	BossID   string `json:"boss_id"`
+	BossName string `json:"boss_name"`
+	OfID     string `json:"of_id"`
+	OfName   string `json:"of_name"`
+}
+
 var driver neo4j.DriverWithContext
 
 func main() {
@@ -44,6 +51,7 @@ func main() {
 
 	http.HandleFunc("POST /items", createItem)
 	http.HandleFunc("GET /items", listItems)
+	http.HandleFunc("GET /bosses", listBosses)
 	http.HandleFunc("GET /items/{id}", getItem)
 	http.HandleFunc("DELETE /items/{id}", deleteItem)
 
@@ -116,6 +124,38 @@ func listItems(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(items)
+}
+
+func listBosses(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	result, err := neo4j.ExecuteQuery(ctx, driver,
+		`MATCH (boss:Item)-[:BOSS_OF]->(employee:Item)
+		 RETURN boss.id AS boss_id, boss.name AS boss_name, employee.id AS of_id, employee.name AS of_name
+		 ORDER BY boss.name, employee.name`,
+		nil,
+		neo4j.EagerResultTransformer,
+	)
+	if err != nil {
+		http.Error(w, fmt.Sprintf("db error: %v", err), http.StatusInternalServerError)
+		return
+	}
+
+	relations := make([]BossRelation, 0, len(result.Records))
+	for _, rec := range result.Records {
+		bossID, _ := rec.Get("boss_id")
+		bossName, _ := rec.Get("boss_name")
+		ofID, _ := rec.Get("of_id")
+		ofName, _ := rec.Get("of_name")
+		relations = append(relations, BossRelation{
+			BossID:   bossID.(string),
+			BossName: bossName.(string),
+			OfID:     ofID.(string),
+			OfName:   ofName.(string),
+		})
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(relations)
 }
 
 func getItem(w http.ResponseWriter, r *http.Request) {

@@ -6,6 +6,12 @@ services:
       - "7687:7687"
     environment:
       NEO4J_AUTH: neo4j/password
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p password 'RETURN 1;' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
     volumes:
       - neo4j_data:/data
 
@@ -18,7 +24,8 @@ services:
       NEO4J_USER: neo4j
       NEO4J_PASSWORD: password
     depends_on:
-      - neo4j
+      neo4j:
+        condition: service_healthy
 
 volumes:
   neo4j_data:
